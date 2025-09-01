@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"math/rand"
+	"sync"
+	"time"
 )
 
 const (
@@ -9,32 +12,83 @@ const (
 	CHUNKS = 8
 )
 
-// generateRandomElements generates random elements.
+// generateRandomElements генерирует массив случайных чисел указанного размера.
 func generateRandomElements(size int) []int {
-	// ваш код здесь
+	if size <= 0 {
+		return nil
+	}
+	data := make([]int, size)
+	for i := range data {
+		data[i] = rand.Intn(1000000) // Генерируем случайные целые числа до миллиона
+	}
+	return data
 }
 
-// maximum returns the maximum number of elements.
-func maximum(data []int) int {
-	// ваш код здесь
+// maximum находит наибольшее значение в массиве и возвращает его вместе с признаком успеха.
+func maximum(data []int) (int, bool) {
+	if len(data) == 0 {
+		return 0, false // Массив пуст
+	}
+	max := data[0]
+	for _, num := range data {
+		if num > max {
+			max = num
+		}
+	}
+	return max, true
 }
 
-// maxChunks returns the maximum number of elements in a chunks.
+// maxChunks находит наибольший элемент в массиве, разбивая его на CHUNKS частей и выполняя обработку параллельно.
 func maxChunks(data []int) int {
-	// ваш код здесь
+	chunkSize := len(data) / CHUNKS
+	results := make([]int, CHUNKS)
+	var wg sync.WaitGroup
+
+	for i := 0; i < CHUNKS; i++ {
+		startIndex := i * chunkSize
+		endIndex := startIndex + chunkSize
+		if i == CHUNKS-1 {
+			endIndex = len(data) // Последняя часть включает остатки
+		}
+		wg.Add(1)
+		go func(start, end int, index int) {
+			defer wg.Done()
+			maxInChunk, _ := maximum(data[start:end]) // Игнорируем ошибку (она невозможна тут)
+			results[index] = maxInChunk
+		}(startIndex, endIndex, i)
+	}
+
+	wg.Wait()
+
+	finalMax, _ := maximum(results) // Игнорируем ошибку (результаты гарантированно не пусты)
+	return finalMax
 }
 
 func main() {
-	fmt.Printf("Генерируем %d целых чисел", SIZE)
-	// ваш код здесь
 
-	fmt.Println("Ищем максимальное значение в один поток")
-	// ваш код здесь
+	fmt.Printf("Генерируем %d целых чисел...\n", SIZE)
+	data := generateRandomElements(SIZE)
 
-	fmt.Printf("Максимальное значение элемента: %d\nВремя поиска: %d ms\n", max, elapsed)
+	// Однопоточное решение
+	fmt.Println("\nИщем максимальное значение в один поток...")
+	startTime := time.Now()
+	maxSingleThread, _ := maximum(data)
+	elapsedSingleThread := time.Since(startTime)
+	fmt.Printf("Максимальное значение элемента: %d\nВремя поиска: %.2f ms\n",
+		maxSingleThread, float64(elapsedSingleThread.Nanoseconds()/1e6))
 
-	fmt.Printf("Ищем максимальное значение в %d потоков", CHUNKS)
-	// ваш код здесь
+	// Многопоточное решение
+	fmt.Println("\nИщем максимальное значение в 8 потоков...")
+	startTime = time.Now()
+	maxMultiThread := maxChunks(data)
+	elapsedMultiThread := time.Since(startTime)
+	fmt.Printf("Максимальное значение элемента: %d\nВремя поиска: %.2f ms\n",
+		maxMultiThread, float64(elapsedMultiThread.Nanoseconds()/1e6))
 
-	fmt.Printf("Максимальное значение элемента: %d\nВремя поиска: %d ms\n", max, elapsed)
+	// Проверка совпадения результатов
+	if maxSingleThread != maxMultiThread {
+		fmt.Println("Ошибка: результаты отличаются!")
+	} else {
+		fmt.Println("Однопоточные и многопоточные результаты совпадают.")
+	}
 }
